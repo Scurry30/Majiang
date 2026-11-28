@@ -183,6 +183,7 @@ async function main() {
 
     const progress = document.querySelector('#ws-progress');
     const rows = [];
+    let skipped = 0;
 
     for (let i = 0; i < records.length; i++) {
         const entry = records[i];
@@ -192,12 +193,14 @@ async function main() {
             rows.push(analyze_game(entry, states, log, result));
         }
         catch (e) {
-            rows.push({ at: entry.at, error: e.message });
+            if (e.code === 'RECORD_VERSION') skipped++;
+            else rows.push({ at: entry.at, error: e.message });
         }
         await new Promise(r => setTimeout(r, 0));
     }
 
-    progress.textContent = `已分析 ${records.length} 局`;
+    progress.textContent = `已分析 ${rows.length - rows.filter(r => r.error).length} 局`
+        + (skipped ? `（另有 ${skipped} 局旧版牌谱已跳过）` : '');
     render(rows);
 }
 

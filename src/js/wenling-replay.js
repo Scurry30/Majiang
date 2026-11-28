@@ -222,9 +222,12 @@ if (! list.length) {
 else {
     const id = new URLSearchParams(location.search).get('id');
     const sel = document.querySelector('#wr-select');
-    sel.innerHTML = list.map(e =>
-        `<option value="${e.id}" ${e.id === id ? 'selected' : ''}>${label(e)}</option>`
-    ).join('');
+    const V   = Wenling.record.VERSION;
+    sel.innerHTML = list.map(e => {
+        const old = e.record.version !== V && e.record.version != null;
+        return `<option value="${e.id}" ${e.id === id ? 'selected' : ''}>`
+             + `${label(e)}${old ? '（旧版，不可回放）' : ''}</option>`;
+    }).join('');
     sel.onchange = () => { location.href = `wenling-replay.html?id=${sel.value}` };
 
     const entry = list.find(e => e.id === id) || list[0];
@@ -243,6 +246,9 @@ else {
         grade_all(entry.record.rule);
     }).catch(e => {
         document.querySelector('#wr').innerHTML =
-            `<div id="wr-empty">回放失败：${e.message}</div>`;
+            `<div id="wr-empty">${e.code === 'RECORD_VERSION' ? e.message : '回放失败：' + e.message}`
+          + (e.code === 'RECORD_VERSION'
+                ? '<br><br>换上面列表里的其他牌谱看，或者回去打一局新的。'
+                : '') + '</div>';
     });
 }
