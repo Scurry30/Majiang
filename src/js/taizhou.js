@@ -4,6 +4,9 @@
  *  引擎在 majiang-taizhou 包里；这里只做「把状态画出来 + 把点击变成决策」。
  *  人类固定坐 0 号位，其余三家由引擎的 AI 策略驱动。
  *  牌谱走 record_game 记录、replay_game 回放，localStorage 用 Taizhou.*。
+ *
+ *  界面布局与温岭麻将（wenling.pug / wenling.js）保持一致：
+ *  绿色牌桌 + 四家围坐，弃牌落在各自座位内侧，中央显示赖子与牌墙。
  */
 "use strict";
 
@@ -25,18 +28,21 @@ let tipsOn = localStorage.getItem('Taizhou.tips') !== '0';
 let speed = +localStorage.getItem('Taizhou.speed') || 450;
 
 function qs(sel) { return document.querySelector(sel) }
-function $$(sel) { return [...document.querySelectorAll(sel)] }
 
 function tile_img(p, cls = '') {
     return `<img class="pai ${cls}" src="img/${p}.gif" alt="${p}" data-tile="${p}">`;
 }
 function backs(n) {
-    let s = '';
-    for (let i = 0; i < n; i++) s += '<span class="pai back"></span>';
-    return s;
+    return '<span class="pai back"></span>'.repeat(n);
 }
-function seat_sel(l) {
-    return ['#tz-seat-bottom', '#tz-seat-right', '#tz-seat-top', '#tz-seat-left'][l];
+function btn(label, act, extra = '') {
+    return `<button data-act="${act}" ${extra}>${label}</button>`;
+}
+function tile_name(p) {
+    if (! p) return '';
+    const suit = { m: '万', p: '筒', s: '条' }[p[0]];
+    if (suit) return p[1] + suit;
+    return { z1: '东', z2: '南', z3: '西', z4: '北', z5: '白', z6: '发', z7: '中' }[p] || p;
 }
 
 /* ---------- 玩家决策：把点击变成 Promise ---------- */
@@ -87,42 +93,82 @@ function currentView() {
     return game ? Taizhou.state_of(game) : null;
 }
 
-function joker_cls(p) {
+function joker_cls(p, joker) {
     if (! p) return '';
-    if (p === (currentView() && currentView().joker)) return 'tz-joker';
+    if (p === joker) return 'tz-joker';
     if (p === 'z5') return 'tz-baiban';
     return '';
 }
 
-function render_seats(v) {
-    for (let l = 0; l < 4; l++) {
-        const el = qs(seat_sel(l));
-        if (! el) continue;
-        const h = v.hands[l];
-        const tiles = l === 0 ? h.pai.map(p => tile_img(p, joker_cls(p))).join('')
-                              : backs(h.pai.length);
-        const fulou = h.fulou.map(m =>
-            `<span class="tz-fulou">${(m.tiles || []).map(t => tile_img(t, joker_cls(t))).join('')}</span>`).join('');
-        el.innerHTML = `<div class="tz-seat-name">${NAME[v.menfeng[l]]}${l === 0 ? '（你）' : ''}</div>`
-            + `<div class="tz-tiles">${tiles}${fulou}</div>`;
-    }
+/* 中央那行提示：现在轮到谁 / 刚打了什么 */
+function turn_text(v) {
+    if (replayStates) return `回放 ${replayStep + 1}/${replayStates.length}`;
+    if (pending && pending.kind === 'dapai') return '轮到你出牌';
+    const last = game && game.log[game.log.length - 1];
+    if (! last) return '';
+    const who = last.action === '开局' || last.player === null || last.player === undefined
+        ? '' : (last.player === 0 ? '你' : NAME[v.menfeng[last.player]] + '家');
+    if (last.action === '打') return `${who} 打出 ${tile_name(last.detail)}`;
+    if (last.action === '和牌') return '本局结束';
+    if (last.action === '流局') return '流局';
+    return who ? `${who} ${last.action}` : last.action;
 }
 
-function render_he(v) {
-    const el = qs('#tz-he');
-    if (! el) return;
-    el.innerHTML = v.he.map((h, l) =>
-        `<div class="tz-he-row"><span>${NAME[v.menfeng[l]]}：</span>${h.map(p => tile_img(p)).join('')}</div>`).join('');
+function seat_html(l, v) {
+    const h = v.hands[l];
+    const name = NAME[v.menfeng[l]] + (l === v.zhuang ? '（庄）' : '') + (l === 0 ? '（你）' : '');
+    const last = ! replayStates && game ? game.log[game.log.length - 1] : null;
+    const acting = last && last.action === '打' && last.player === l;
+
+    /* 手牌按牌种排序，摸打后位置稳定；轮到自己出牌时最后一张为摸牌 */
+    const tiles = h.pai.slice().sort((a, b) => Taizhou.Pai.sort_key(a) - Taizhou.Pai.sort_key(b));
+    const my_turn = l === 0 && pending && pending.kind === 'dapai';
+    const drawn = my_turn ? h.pai[h.pai.length - 1] : null;
+    const drawn_i = drawn ? tiles.lastIndexOf(drawn) : -1;
+
+    const hand = l === 0
+        ? tiles.map((p, i) => {
+              const cls = [joker_cls(p, v.joker)];
+              if (pending && pending.kind === 'dapai') {
+                  if (pending.list && pending.list.includes(p)) cls.push('selectable');
+                  else cls.push('disabled');
+              }
+              if (i === drawn_i) cls.push('drawn');
+              return tile_img(p, cls.filter(Boolean).join(' '));
+          }).join('')
+        : backs(h.pai.length);
+
+    const melds = h.fulou.map(m =>
+        (m.tiles || []).map(t => tile_img(t, joker_cls(t, v.joker))).join('')).join(' ');
+
+    const he = v.he[l].map((p, i) =>
+        tile_img(p, acting && i === v.he[l].length - 1 ? 'just' : '')).join('');
+
+    return `<div class="label ${acting ? 'acting' : ''}">${acting ? '▶ ' : ''}${name}${l === 0 ? '' : ' · ' + h.pai.length + ' 张'}</div>
+            <div class="hand">${hand}</div>
+            <div class="melds">${melds}</div>
+            <div class="he">${he}</div>`;
 }
 
-function render_center(v) {
-    const el = qs('#tz-center');
+function render_board(v) {
+    const el = qs('#tz-board');
     if (! el) return;
     el.innerHTML = `
-        <div class="big">路桥麻将</div>
-        <div>赖子 ${v.joker ? tile_img(v.joker, 'tz-joker') : '—'} ${v.joker || ''}</div>
-        <div>指示牌 ${v.indicator ? tile_img(v.indicator) : '—'} ${v.indicator || ''}</div>
-        <div>牌墙余 ${v.paishu} 张 / ${v.dun} 对</div>`;
+        <div class="seat top">${seat_html(2, v)}</div>
+        <div class="seat left">${seat_html(3, v)}</div>
+        <div class="seat right">${seat_html(1, v)}</div>
+        <div class="center">
+            <div class="joker">${v.indicator ? tile_img(v.indicator) : ''}</div>
+            <div class="cap">赖子 ${v.joker || '—'}</div>
+            <div class="wall">${NAMES_JUSHU(v.jushu)}${v.changbang ? ' ' + v.changbang + ' 本场' : ''}</div>
+            <div class="wall">牌墙 ${v.paishu} 张</div>
+            <div class="turn">${turn_text(v)}</div>
+        </div>
+        <div class="seat bottom">${seat_html(0, v)}</div>`;
+}
+
+function NAMES_JUSHU(j) {
+    return NAME[(j || 0) % 4] + '风局';
 }
 
 function render_tips(v) {
@@ -132,16 +178,19 @@ function render_tips(v) {
     const h = game.hands && game.hands[0];
     if (! h) return;
     const a = Taizhou.analyze(h, { joker: v.joker, game });
-    const waits = a.waits.length ? a.waits.map(p => tile_img(p, 'tz-wait')).join('') : '—';
+    const waits = a.waits.length
+        ? a.waits.map(p => `<span class="item">${tile_img(p, 'tz-wait')}</span>`).join('')
+        : '—';
     const zf = rule['中发白出牌顺序提示']
         ? `<div class="tips-sub">路桥规矩：先红中、次发财、再白板</div>
-           <div class="tile-list">${a.zhongfa.map(p => tile_img(p)).join('') || '手中暂无'}</div>`
+           <div class="tile-list">${a.zhongfa.map(p => `<span class="item">${tile_img(p)}</span>`).join('') || '手中暂无'}</div>`
         : '';
     el.innerHTML = `
         <div class="tips-head">牌效提示</div>
         <div class="tips-big">${a.shanten <= 0 ? '听牌' : a.shanten + ' 向听'}</div>
-        <div>有效牌 ${a.useful} 张 / ${a.ukeire.size} 种</div>
-        <div class="tips-sub">可听：${waits}</div>
+        <div>有效牌 <b>${a.useful}</b> 张 / ${a.ukeire.size} 种</div>
+        <div class="tips-sub">可听：</div>
+        <div class="tile-list">${waits}</div>
         ${zf}`;
 }
 
@@ -149,44 +198,31 @@ function render_actions() {
     const el = qs('#tz-actions');
     if (! el) return;
     if (replayStates) {
-        el.innerHTML = `<button data-act="replay-prev">上一手</button>
-            <button data-act="replay-next">下一手</button>
-            <span>回放 ${replayStep + 1}/${replayStates.length}</span>
-            <button data-act="replay-exit">退出回放</button>`;
+        el.innerHTML = `${btn('上一手', 'replay-prev')}
+            <span class="hint">回放 ${replayStep + 1}/${replayStates.length}</span>
+            ${btn('下一手', 'replay-next')}${btn('退出回放', 'replay-exit')}`;
         return;
     }
     if (! pending) { el.innerHTML = ''; return; }
-    const btn = (act, label, extra = '') =>
-        `<button data-act="${act}" ${extra}>${label}</button>`;
     let html = '';
     switch (pending.kind) {
-        case 'dapai':   html = '<span>轮到你出牌：点手牌打出</span>'; break;
-        case 'hu_zimo': html = '<span>可以自摸</span>' + btn('yes', '自摸和') + btn('no', '跳过'); break;
-        case 'hu_rong': html = `<span>可以荣和 ${tile_img(pending.tile)}</span>` + btn('yes', '荣和') + btn('no', '跳过'); break;
-        case 'pon':     html = `<span>可以碰 ${tile_img(pending.tile)}</span>` + btn('yes', '碰') + btn('no', '过'); break;
-        case 'gang':    html = `<span>可以杠 ${tile_img(pending.tile)}</span>` + btn('yes', '杠') + btn('no', '过'); break;
+        case 'dapai':   html = '<span class="hint">点击你要打出的牌</span>'; break;
+        case 'hu_zimo': html = '<span class="hint">可以自摸</span>' + btn('自摸和', 'yes') + btn('过', 'no'); break;
+        case 'hu_rong': html = `<span class="hint">可以荣和</span>` + btn(`和牌 ${tile_img(pending.tile)}`, 'yes') + btn('过', 'no'); break;
+        case 'pon':     html = btn(`碰 ${tile_img(pending.tile)}`, 'yes') + btn('过', 'no'); break;
+        case 'gang':    html = btn(`杠 ${tile_img(pending.tile)}`, 'yes') + btn('过', 'no'); break;
         case 'chi':
-            html = '<span>可以吃：</span>' + pending.options.map((o, i) =>
-                btn('chi', `${tile_img(o[0])}${tile_img(o[1])}`, `data-i="${i}"`)).join('')
-                + btn('no', '过');
+            html = pending.options.map((o, i) =>
+                btn(`吃 ${tile_img(o[0])}${tile_img(o[1])}${tile_img(pending.tile)}`, 'chi', `data-i="${i}"`)).join('')
+                + btn('过', 'no');
             break;
         case 'self_gang':
-            html = '<span>可以自杠：</span>' + pending.options.map((o, i) =>
-                btn('selfgang', `${o.type === 'kakan' ? '加杠' : '暗杠'} ${tile_img(o.tile)}`,
-                    `data-i="${i}"`)).join('') + btn('no', '过');
+            html = pending.options.map((o, i) =>
+                btn(`${o.type === 'kakan' ? '加杠' : '暗杠'} ${tile_img(o.tile)}`, 'selfgang',
+                    `data-i="${i}"`)).join('') + btn('过', 'no');
             break;
     }
     el.innerHTML = html;
-}
-
-function render_status(v) {
-    const el = qs('#tz-status');
-    if (! el) return;
-    const last = game && game.log[game.log.length - 1];
-    const who = last && last.player !== null && last.player !== undefined
-        ? NAME[v.menfeng[last.player]] + '家' : '';
-    el.innerHTML = `seed=${seed}　${last ? `${who} ${last.action} ${last.detail}` : '准备开局'}`
-        + (pending ? '　·　等待你的决定' : '');
 }
 
 function render_result() {
@@ -195,42 +231,56 @@ function render_result() {
     if (! result || replayStates) { el.classList.add('hide'); el.innerHTML = ''; return; }
     const r = result;
     const s = r.score;
-    const head = r.type === 'hule'
-        ? `${NAME[r.menfeng[r.winner]]}家${r.zimo ? '自摸' : '荣和'}　${s.hutou} 胡 × 2^${s.fan} = ${s.defen} 点${s.capped ? '（辣子）' : ''}`
-        : '流局　按基础胡数结算';
-    const rows = r.players.map((p, i) => {
-        const d = r.delta[i];
-        const cls = d > 0 ? 'tz-income' : (d < 0 ? 'tz-outgo' : '');
-        const sign = d > 0 ? '+' : '';
-        const mf = (i - r.zhuang + 4) % 4;
-        return `<tr><td>${NAME[mf]}${i === 0 ? '（你）' : ''}</td>
-            <td>${p.defen}${p.capped ? ' 辣子' : ''}</td>
-            <td class="${cls}">${sign}${d}</td></tr>`;
-    }).join('');
-    const fan = s && s.fan_list && s.fan_list.length
-        ? s.fan_list.map(f => `${f.name}+${f.fan}`).join('　') : '无番';
-    el.innerHTML = `<div class="card"><h2>${head}</h2>
-        <div class="tz-fan">${fan}</div>
-        <table><tr><th>座位</th><th>牌点</th><th>净额</th></tr>${rows}</table>
-        <button data-act="again">再来一局</button>
-        <button data-act="replay">回放这局</button></div>`;
+    let body = '';
+
+    if (r.type === 'hule') {
+        const who = `${NAME[r.menfeng[r.winner]]}家${r.winner === 0 ? '（你）' : ''}`;
+        const win = (! r.zimo && r.win_tile)
+            ? ` <img class="pai mini" src="img/${r.win_tile}.gif" alt="${r.win_tile}">` : '';
+        body += `<h2>${who} ${r.zimo ? '自摸' : '荣和'}${win}</h2>`;
+        const fan = s.fan_list && s.fan_list.length
+            ? s.fan_list.map(f => `${f.name}+${f.fan}`).join('　') : '无番';
+        body += `<div class="tz-fan">${fan}</div>`;
+        body += '<table>';
+        body += `<tr><td>胡数</td><td class="num">${s.hutou}</td></tr>`;
+        body += `<tr><td>番数</td><td class="num">${s.fan}</td></tr>`;
+        body += `<tr><td>牌点 = ${s.hutou} × 2^${s.fan}</td><td class="num">${s.defen}${s.capped ? '（辣子）' : ''}</td></tr>`;
+        body += '</table>';
+    }
+    else {
+        body += '<h2>流局</h2><p>牌墙只剩 7 对，无人和牌。</p>';
+    }
+
+    body += '<table style="margin-top:12px">';
+    const zi = r.zhuang ?? (game && game.zhuang) ?? 0;
+    r.delta.forEach((d, i) => {
+        const mf = (i - zi + 4) % 4;
+        const d_cls = d > 0 ? 'tz-income' : (d < 0 ? 'tz-outgo' : '');
+        const p = r.players[i] || {};
+        body += `<tr><td>${NAME[mf]}家（${i === 0 ? '你' : '电脑' + i}）</td>
+                     <td class="num">${p.defen !== undefined ? p.defen : ''}${p.capped ? ' 辣子' : ''}</td>
+                     <td class="num ${d_cls}">${d > 0 ? '+' : ''}${d}</td></tr>`;
+    });
+    body += '</table>';
+
+    if (r.bao && r.bao.bao)
+        body += `<p class="tz-fan">${r.bao.reason}：${NAME[(r.bao.player - zi + 4) % 4]}家代付</p>`;
+
+    body += btn('再来一局', 'again');
+    body += btn('回放这局', 'replay');
+    el.innerHTML = `<div class="card">${body}</div>`;
     el.classList.remove('hide');
 }
 
 function render() {
     const v = currentView();
     if (! v) return;
-    render_seats(v);
-    render_he(v);
-    render_center(v);
+    render_board(v);
     render_tips(v);
     render_actions();
-    render_status(v);
     render_result();
     const ver = qs('#tz-ver');
     if (ver) ver.textContent = `seed=${seed}`;
-    const slider = qs('#tz-replay-step');
-    if (slider) slider.value = replayStep;
 }
 
 /* ---------- 开局 / 回放 ---------- */
@@ -244,7 +294,11 @@ function new_game() {
         game = g; lastRecord = record; result = r;
         pending = null;
         render();
-    }).catch(e => { console.error(e); const st = qs('#tz-status'); if (st) st.textContent = '错误：' + e.message; });
+    }).catch(e => {
+        console.error(e);
+        const bd = qs('#tz-board');
+        if (bd) bd.innerHTML = `<div class="center"><div class="turn">错误：${e.message}</div></div>`;
+    });
 }
 
 function start_replay() {
@@ -255,7 +309,10 @@ function start_replay() {
         replayStep = 0;
         pending = null;
         render();
-    }).catch(e => { const st = qs('#tz-status'); if (st) st.textContent = '回放失败：' + e.message; });
+    }).catch(e => {
+        const bd = qs('#tz-board');
+        if (bd) bd.innerHTML = `<div class="center"><div class="turn">回放失败：${e.message}</div></div>`;
+    });
 }
 
 /* ---------- 交互 ---------- */
@@ -276,7 +333,7 @@ function handle_action(act, el) {
     if (act === 'replay-exit') { replayStates = null; replayStep = 0; return render(); }
     if (! pending) return;
     if (act === 'yes') return answer(true);
-    if (act === 'no')  return answer(pending.kind === 'self_gang' ? null : (pending.kind === 'chi' ? null : false));
+    if (act === 'no')  return answer(pending.kind === 'self_gang' || pending.kind === 'chi' ? null : false);
     if (act === 'chi') return answer(pending.options[+el.getAttribute('data-i')]);
     if (act === 'selfgang') return answer(pending.options[+el.getAttribute('data-i')]);
 }
