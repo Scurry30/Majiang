@@ -49,4 +49,12 @@ register('wenling', {
     tags:  ['财神', '花牌', '胡头台数', '腊子'],
 });
 
+register('taizhou', {
+    name:  '路桥麻将',
+    short: '路桥',
+    desc:  '台山路桥打法：136 张无花、翻牌定赖子（指示牌移出、同类剩 3 张）、4 面子+1 将、胡数 × 2^番、100 胡辣子封顶',
+    url:   'taizhou.html',
+    tags:  ['赖子', '无花', '胡数番', '辣子封顶'],
+});
+
 module.exports = { register, all, get, current, select, STORAGE_KEY };

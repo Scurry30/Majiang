@@ -47,6 +47,7 @@ const config = {
             wenling:  './src/js/wenling.js',
             'wenling-replay': './src/js/wenling-replay.js',
             'wenling-stats':  './src/js/wenling-stats.js',
+            taizhou:  './src/js/taizhou.js',
             ruleset:  './src/js/ruleset.js',
         };
 
@@ -79,6 +80,7 @@ const config = {
             '@kobalab/majiang-ai':   path.join(workspace, 'majiang-ai'),
             '@kobalab/majiang-ui':   path.join(workspace, 'majiang-ui'),
             'majiang-wenling':       path.join(workspace, 'majiang-wenling'),
+            'majiang-taizhou':       path.join(workspace, 'majiang-taizhou'),
             // majiang-ui 自己 node_modules 里也有一份 jquery。不钉死的话
             // bundle 里会有两份 jQuery（多出 ~84 KiB），插件还会挂到不同实例上。
             'jquery': path.join(root, 'node_modules', 'jquery'),

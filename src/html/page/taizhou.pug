@@ -1,0 +1,112 @@
+- var page = 'taizhou'
+
+doctype html
+html(lang="zh-CN")
+
+  head
+    include ../inc/meta
+
+    title 路桥麻将
+
+    include ../inc/style
+    include ../inc/script
+
+  body.taizhou
+    include ../inc/loaderr
+    include ../inc/navi
+
+    #tz
+      .tz-bar
+        label
+          input#tz-tips-on(type="checkbox")
+          |  牌效提示
+        label 速度
+          select#tz-speed
+            option(value="900") 慢
+            option(value="450") 中
+            option(value="150") 快
+        button#tz-new 新的一局
+        span#tz-ver
+      .tz-main
+        .tz-left
+          #tz-board
+            #tz-seat-top.tz-seat
+            #tz-seat-left.tz-seat
+            #tz-seat-right.tz-seat
+            #tz-center.tz-center
+            #tz-seat-bottom.tz-seat
+          #tz-he
+          #tz-actions
+        #tz-tips
+      #tz-status
+      #tz-result.hide
+
+    style.
+      body.taizhou { margin: 0; background: #101512; color: #eee;
+                     font-family: "Microsoft YaHei", sans-serif; }
+      #tz { width: min(1232px, calc(100vw - 24px)); margin: 0 auto; position: relative; }
+      #tz .tz-bar { display: flex; align-items: center; justify-content: flex-end;
+                    gap: 16px; margin-top: 18px; font-size: 13px; color: #9fd6bb; }
+      #tz .tz-bar button, #tz-actions button, #tz-result button { font-size: 14px;
+                    padding: 6px 18px; border-radius: 6px; border: none;
+                    background: #2f7d5b; color: #fff; cursor: pointer; }
+      #tz .tz-bar button:hover, #tz-actions button:hover, #tz-result button:hover { background: #3c9a71; }
+      #tz .tz-main { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+      #tz .tz-left { width: 900px; max-width: 100%; overflow-x: auto; }
+      #tz-board { width: 900px; max-width: 100%; height: 560px; margin: 14px auto 0;
+                  position: relative; box-sizing: border-box;
+                  background: #16302a; border: 2px solid #24503f; border-radius: 16px; }
+      #tz .tz-seat { position: absolute; display: flex; flex-direction: column; gap: 4px;
+                     align-items: center; }
+      #tz-seat-top    { top: 12px; left: 50%; transform: translateX(-50%); }
+      #tz-seat-bottom { bottom: 12px; left: 50%; transform: translateX(-50%); }
+      #tz-seat-left   { left: 12px; top: 50%; transform: translateY(-50%); }
+      #tz-seat-right  { right: 12px; top: 50%; transform: translateY(-50%); }
+      #tz .tz-seat-name { font-size: 12px; color: #8fd0b0; }
+      #tz .tz-tiles { display: flex; gap: 2px; align-items: center; flex-wrap: wrap;
+                      max-width: 560px; justify-content: center; }
+      #tz .pai { width: 26px; height: 36px; display: block; }
+      #tz .pai.back { background: #2f7d5b; border: 1px solid #24503f;
+                      border-radius: 3px; box-shadow: inset 0 0 0 2px #24503f; }
+      #tz .pai.tz-joker { border: 2px solid #ffd966; border-radius: 4px;
+                          box-shadow: 0 0 6px #ffd966; }
+      #tz .pai.tz-baiban { border: 2px solid #6fc3ff; border-radius: 4px; }
+      #tz .pai.tz-wait { border: 2px solid #7fd1a8; border-radius: 4px; }
+      #tz .tz-fulou { display: inline-flex; gap: 1px; margin-left: 6px;
+                      padding-left: 6px; border-left: 1px solid #2f6b52; }
+      #tz .tz-center { position: absolute; top: 50%; left: 50%;
+                       transform: translate(-50%, -50%); text-align: center;
+                       padding: 14px 22px; border-radius: 12px;
+                       background: #0f1b16; border: 1px solid #2f6b52;
+                       font-size: 13px; color: #b9cdc3; line-height: 1.9; min-width: 200px; }
+      #tz .tz-center .big { font-size: 17px; color: #ffd966; }
+      #tz .tz-center .pai { width: 30px; height: 42px; vertical-align: middle; margin: 0 2px; }
+      #tz-he { width: 900px; max-width: 100%; margin: 10px auto 0; font-size: 12px; color: #9fb8ab; }
+      #tz-he .tz-he-row { display: flex; align-items: center; gap: 2px; min-height: 22px; }
+      #tz-he .pai { width: 18px; height: 24px; }
+      #tz-actions { width: 900px; max-width: 100%; margin: 10px auto 0; min-height: 34px;
+                    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+                    font-size: 13px; color: #cfe8db; }
+      #tz-actions .pai { width: 22px; height: 30px; }
+      #tz-tips { width: 316px; height: 620px; box-sizing: border-box; overflow-y: auto;
+                 background: #16302a; border: 1px solid #24503f; border-radius: 12px;
+                 padding: 14px 16px; font-size: 13px; color: #cfe8db; line-height: 1.6; }
+      #tz-tips .tips-head { font-size: 15px; color: #ffd966; margin-bottom: 6px; }
+      #tz-tips .tips-big { font-size: 24px; color: #e8f4ee; margin: 2px 0 8px; }
+      #tz-tips .tips-sub { color: #9fd6bb; margin-top: 12px; }
+      #tz-tips .tile-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+      #tz-status { width: 900px; max-width: 100%; margin: 12px auto 0; text-align: center;
+                   font-size: 14px; color: #7fd1a8; }
+      #tz-result.hide { display: none; }
+      #tz-result { position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+                   display: flex; align-items: center; justify-content: center; z-index: 10;
+                   background: rgba(0,0,0,.6); }
+      #tz-result .card { background: #17352a; border: 1px solid #2f7d5b; border-radius: 12px;
+                         padding: 24px 32px; min-width: 400px; }
+      #tz-result h2 { margin: 0 0 10px; font-size: 20px; }
+      #tz-result .tz-fan { font-size: 13px; color: #ffd966; margin-bottom: 12px; }
+      #tz-result table { width: 100%; font-size: 14px; border-collapse: collapse; }
+      #tz-result td, #tz-result th { padding: 3px 8px; text-align: left; }
+      #tz-result .tz-income { color: #e35b5b; font-weight: bold; }
+      #tz-result .tz-outgo  { color: #4caf6a; font-weight: bold; }
+      @media (max-width: 1260px) { #tz-tips { width: 900px; max-width: 100%; height: auto; min-height: 0; } }
