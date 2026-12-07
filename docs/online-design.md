@@ -472,6 +472,7 @@ D 段最关键的一条是**「不含 states 的牌谱可完整回放」**：实
 ```
 node --disable-warning=ExperimentalWarning dev/room-check.js     # 房间状态机
 node --disable-warning=ExperimentalWarning dev/server-check.js   # 真 socket 连接
+node --disable-warning=ExperimentalWarning dev/claim-check.js    # 恢复码认领的两道防护
 node --disable-warning=ExperimentalWarning dev/client-check.js   # jsdom 真点真渲染
 ```
 
@@ -479,6 +480,7 @@ node --disable-warning=ExperimentalWarning dev/client-check.js   # jsdom 真点�
 |:--|:--|:--|
 | `room-check` | 入座 / 观战 / 禁用原因 / 四局循环 / 庄家取自引擎 / 中途离开转托管 / 落库回放 | 33 项全过 |
 | `server-check` | 建房 / 链接加入 / 房号不存在 / 打完一局 / 视图隔离 1504 个快照 / 多标签互踢 / 落库 | 24 项全过 |
+| `claim-check` | 房间内认领被拒 / 连错 5 次锁定 / 正确码在锁定期同样被拒 / 重连不能绕过（按 IP 计数） | 4 项全过 |
 | `client-check` | jsdom 四窗口：建房 → 准备 → 开局 → 程序化点牌打完（157 次点击 / 2.4 秒）→ 结算带 ± → 再来一局 | 15 项全过 |
 
 `client-check` 里有一条断言值得单说：**同一局中，没有任何连接收到过他人的手牌**（1504 个座位快照逐个检查）。这一条同时证明了裁剪、观战、多标签三条路径没有缺口。
@@ -494,7 +496,7 @@ npm start                      # 默认 3000，自动打印局域网地址
 
 服务端同时托管 `Majiang/dist` 与 Socket.IO，所以**必须从 3000 访问**，不能用之前的 `serve.py`（纯静态，没有 WS 升级）。改完 pug 要先 `pug -o dist -P src/html/page/` 再 `node tools/build.js --only=online`。
 
-`npm test` 跑前两套，`npm run test:net` 跑后两套，`npm run test:all` 再加 30 局模拟。
+`npm test` 跑前两套，`npm run test:net` 跑 socket 三套，`npm run test:all` 再加 30 局模拟。
 
 ---
 
@@ -521,7 +523,7 @@ npm start                      # 默认 3000，自动打印局域网地址
 | `uid` | **由服务端签发**（首次 `join` 未带 uid 时），客户端持久化。不由客户端自己生成——自己造就等于换个值就是另一个人，恢复码失去意义 |
 | 昵称 | 1–8 字，首尾空白去掉；房间内重名自动加 `#2` |
 | 恢复码 | 6 位，字符集去掉 `0/O/1/I/L`（口头念不错）。**房间页常驻可见**（默认遮罩，点「显示」才亮），认领时仍用 `sha256(salt + code)` 比对 |
-| 认领 | 新设备输入恢复码 → 换绑到原 uid，战绩跟过来。连续 5 次失败锁 10 分钟 |
+| 认领 | 新设备输入恢复码 → 换绑到原 uid，战绩跟过来。同一 IP 连续 5 次失败锁 10 分钟；已在房间内时拒绝，需先退出——否则 uid 一换，旧座位就成了无人认领的托管位 |
 | 不做 | 密码、邮箱、手机号、第三方登录、隐私协议 |
 
 恢复码是「账号」的 90% 价值、20% 的成本。真要上公网再做完整账号——那时需要的不只是登录，还有防陌生人和实名要求，是另一件事。
