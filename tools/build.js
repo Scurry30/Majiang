@@ -48,6 +48,7 @@ const config = {
             'wenling-replay': './src/js/wenling-replay.js',
             'wenling-stats':  './src/js/wenling-stats.js',
             taizhou:  './src/js/taizhou.js',
+            online:   './src/js/online.js',
             ruleset:  './src/js/ruleset.js',
         };
 

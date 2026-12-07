@@ -15,6 +15,7 @@ module.exports = {
         drill:     './src/js/drill.js',
         dapai:     './src/js/dapai.js',
         paiga:     './src/js/paiga.js',
+        online:    './src/js/online.js',
     },
     output: {
         path:     __dirname + '/dist/js/',
