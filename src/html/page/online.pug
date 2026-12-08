@@ -87,20 +87,23 @@ html(lang="zh-CN")
       /* ---------- 牌桌 ---------- */
       /* 牌桌撑满一屏：不然手机上下半屏一片空白，看着像没做完 */
       #ol-table.on { display: flex; flex-direction: column; min-height: calc(100vh - 36px); }
-      #ol-table .board { flex: 1 1 auto; }
+      /* 但牌河不必跟着无限长：给个上限，多余的空白留给手牌上方，别把四个区域拉成空盒子 */
+      #ol-table .board { flex: 1 1 auto; max-height: 62vh; }
+      #ol-table .hand { margin-top: auto; }
       .table-top { display: flex; gap: 14px; font-size: 13px; color: #a8cbb9; margin: 4px 0 10px; }
       .board {
         display: grid; grid-template-columns: 1fr minmax(120px, 1.2fr) 1fr;
         grid-template-rows: auto auto auto; gap: 8px;
-        background: radial-gradient(circle at 50% 45%, #1d6b48, #124a31 70%);
+        background: radial-gradient(circle at 50% 45%, #24734f, #0f3f2a 72%);
         border-radius: 16px; padding: 12px; min-height: 300px;
-        box-shadow: inset 0 0 40px rgba(0,0,0,.35);
+        box-shadow: inset 0 0 40px rgba(0,0,0,.35), inset 0 0 0 1px rgba(111,211,164,.08);
       }
-      .pl { background: rgba(0,0,0,.16); border-radius: 10px; padding: 8px; font-size: 12px; }
+      /* 牌河要留出排牌的空间，所以这里跟着行拉伸；开局空着时靠淡背景降低存在感 */
+      .pl { background: rgba(0,0,0,.10); border-radius: 10px; padding: 8px; font-size: 12px; }
       .pl.top { grid-column: 2; grid-row: 1; }
       .pl.left { grid-column: 1; grid-row: 2; }
       .pl.right { grid-column: 3; grid-row: 2; }
-      .pl.me { grid-column: 2; grid-row: 3; background: rgba(0,0,0,.24); }
+      .pl.me { grid-column: 2; grid-row: 3; background: rgba(0,0,0,.12); }
       .pl.act { box-shadow: 0 0 0 2px #6fd3a4 inset; }
       .pl .nm { display: flex; justify-content: space-between; gap: 6px; align-items: center; min-width: 0; }
       /* 左右两家只有 78px 宽，长昵称会竖着折行，一律省略号 */
@@ -172,6 +175,14 @@ html(lang="zh-CN")
       .timer { font-size: 13px; color: #e0b06a; align-self: center; min-width: 48px; text-align: center; }
 
       #ol-result .card { background: rgba(0,0,0,.35); }
+      /* 结算页内容本来就少，给一条「谁怎么和的」，既补信息也撑住版面 */
+      .settle-sub { font-size: 19px; margin: 4px 0 16px; color: #9fc3b1; letter-spacing: .5px; min-height: 26px; }
+      .settle-sub.win { color: #ff7a6b; font-weight: 600; }
+      /* 结算内容不多，顶对齐会在下面留半屏空白，整块居中更像一张结算卡 */
+      #ol-result.on, #ol-replay.on {
+        display: flex; flex-direction: column;
+        min-height: calc(100vh - 36px); justify-content: center;
+      }
       .rank { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
       .rank:last-child { border-bottom: none; }
       .plus { color: #ff7a6b; font-weight: 600; }
@@ -189,6 +200,12 @@ html(lang="zh-CN")
         #ol { padding: 8px 10px 12px; }
         .board { grid-template-columns: 74px 1fr 74px; padding: 8px; min-height: 240px; }
         .pl { font-size: 11px; padding: 6px; }
+        /* 座位卡手机上也排 2×2，一列四张太占屏 */
+        .seats { gap: 8px; }
+        .seat { padding: 10px; min-height: 72px; }
+        .seat .av { width: 30px; height: 30px; font-size: 14px; }
+        .seat .nm { font-size: 14px; }
+        .seat .st { right: 10px; bottom: 8px; font-size: 11px; }
         /* 手牌按屏宽均分；末尾「刚摸的牌」多占 4px，宽度里先扣掉，否则会被挤到第三行 */
         .hand { gap: 4px; min-height: 0; margin-top: 10px; }
         .hand img.pai {
@@ -198,14 +215,13 @@ html(lang="zh-CN")
         }
         .hand img.pai.drawn { margin-left: 4px; }
         .he img.pai { width: 16px; height: 22px; }
-        .seats { grid-template-columns: 1fr; }
       }
 
       /* 横屏（高度只有 390 上下）：整体压扁，别让手牌掉到屏幕外 */
       @media (max-height: 480px) and (orientation: landscape) {
         #ol { padding: 6px 10px 6px; }
         #ol-table.on { min-height: 0; }
-        #ol-table .board { min-height: 0; }
+        #ol-table .board { min-height: 0; max-height: none; }
         .table-top { margin: 0 0 6px; }
         .hand { margin-top: 6px; min-height: 0; flex-wrap: nowrap; }
         .hand img.pai { width: auto; height: 38px; }
@@ -266,6 +282,7 @@ html(lang="zh-CN")
       //- 结算
       section#ol-result
         h1#ol-result-title 本局结算
+        p#ol-result-sub.settle-sub
         #ol-rank.card
         .row
           button#ol-next 再来一局

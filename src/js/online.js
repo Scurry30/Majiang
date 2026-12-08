@@ -530,6 +530,23 @@
             ? `四局打完 · 总分`
             : `第 ${r.round_no} 局结算`;
 
+        /* 谁怎么和的：结算页只有排名太干，补一句结果 */
+        const res = r.result || {};
+        const nm_of = i => {
+            const s = S.room && S.room.seats && S.room.seats[i];
+            return (s && s.nick) || `座位 ${i + 1}`;
+        };
+        const sub = el('ol-result-sub');
+        if (res.type === 'hule' && res.winner != null) {
+            const w = res.winner;
+            const d = (res.delta && res.delta[w]) || 0;
+            sub.textContent = `${nm_of(w)} ${res.zimo ? '自摸' : '和牌'} · ${d > 0 ? '+' : ''}${d}`;
+            sub.className = 'settle-sub win';
+        } else {
+            sub.textContent = '流局 · 无人和牌';
+            sub.className = 'settle-sub';
+        }
+
         el('ol-rank').innerHTML = order.map((o, k) => {
             const tot = r.totals[o.i];
             const s = S.room && S.room.seats && S.room.seats[o.i];
