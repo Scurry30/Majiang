@@ -89,6 +89,8 @@ html(lang="zh-CN")
       #ol-table.on { display: flex; flex-direction: column; min-height: calc(100vh - 36px); }
       /* 但牌河不必跟着无限长：给个上限，多余的空白留给手牌上方，别把四个区域拉成空盒子 */
       #ol-table .board { flex: 1 1 auto; max-height: 62vh; }
+      /* 内容真的装不下（四组副露 + 长牌河）：放开上限，让整页滚，别遮手牌 */
+      #ol-table .board.grow { max-height: none; }
       #ol-table .hand { margin-top: auto; }
       .table-top { display: flex; gap: 14px; font-size: 13px; color: #a8cbb9; margin: 4px 0 10px; }
       .board {

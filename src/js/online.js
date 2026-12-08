@@ -365,6 +365,7 @@
         }
 
         board.innerHTML = board_html(v, S.seat, { live: true });
+        fit_board();
 
         el('ol-round').textContent = S.room ? `第 ${S.room.round_no + 1} / ${S.room.rounds} 局` : '';
         el('ol-turn').textContent = v.turn != null
@@ -372,6 +373,21 @@
 
         render_rings();
         render_hand();
+    }
+
+    /**
+     * 牌桌平时有 62vh 上限（不然空牌河会把四个区域拉成空盒子），
+     * 但四组副露 + 长牌河挤在窄格里会顶到 399px，溢出后牌河直接压到手牌上。
+     * 装不下就放开上限，宁可让整页滚一点，也不能遮住手牌。
+     */
+    function fit_board() {
+        const b = el('ol-board');
+        if (!b) return;
+        /* 先摘掉 grow 再量，否则 max-height:none 量不出上限；宁可多一次重排也别抖 */
+        b.classList.remove('grow');
+        const cap = parseFloat(getComputedStyle(b).maxHeight);
+        /* 横屏 max-height 是 none，parseFloat 得 NaN，那边另有压缩规则，不用管 */
+        if (isFinite(cap) && b.scrollHeight > cap + 1) b.classList.add('grow');
     }
 
     function render_hand() {
