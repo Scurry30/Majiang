@@ -110,7 +110,21 @@ html(lang="zh-CN")
       .pl .nm > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .pl .cnt { color: #a8cbb9; white-space: nowrap; flex: 0 0 auto; }
       .pl .he { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; min-height: 26px; }
-      .pl .fu { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+      .pl .fu { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+      /* 一组（吃/碰/杠）内部贴紧、组与组之间留 8px，才看得出是一组 */
+      .fu-set { display: inline-flex; }
+      /* 副露：贴框的外沿铺一块淡底，跟牌河在位置上分开。
+         必须 width: fit-content，否则 3 张牌也铺满整行，看着像个空输入框 */
+      .pl .fu:not(:empty) {
+        width: fit-content; max-width: 100%;
+        padding: 3px 4px; border-radius: 6px;
+        background: rgba(224,176,106,.24);
+        box-shadow: inset 0 0 0 1px rgba(224,176,106,.36);
+      }
+      /* 牌河推到靠牌桌中心那一侧，跟副露中间空出一段，别糊成一堆 */
+      .pl .fu:not(:empty) + .he { margin-top: 18px; }
+      /* 刚打出的那张描边。之前 tile_cell 加了 class="last" 却没有对应样式，等于没标 */
+      .he img.pai.last { box-shadow: 0 0 0 2px #6fd3a4; border-radius: 3px; }
 
       /* 别人在思考：头像旁的进度环（自己看精确秒数，不看环） */
       .ring {
@@ -198,8 +212,10 @@ html(lang="zh-CN")
 
       @media (max-width: 600px) {
         #ol { padding: 8px 10px 12px; }
-        .board { grid-template-columns: 74px 1fr 74px; padding: 8px; min-height: 240px; }
+        /* 左右两家原来 74px，牌河一排放不下 4 张、10 张要堆 4 行；给到 84px */
+        .board { grid-template-columns: 84px 1fr 84px; padding: 8px; min-height: 240px; }
         .pl { font-size: 11px; padding: 6px; }
+        .pl .fu:not(:empty) + .he { margin-top: 12px; }
         /* 座位卡手机上也排 2×2，一列四张太占屏 */
         .seats { gap: 8px; }
         .seat { padding: 10px; min-height: 72px; }
@@ -217,17 +233,24 @@ html(lang="zh-CN")
         .he img.pai { width: 16px; height: 22px; }
       }
 
-      /* 横屏（高度只有 390 上下）：整体压扁，别让手牌掉到屏幕外 */
+      /* 横屏（高度只有 390 上下）：整体压扁，别让手牌掉到屏幕外。
+         横屏宽度富裕，所以牌面能压得比竖屏更小，把高度省出来 */
       @media (max-height: 480px) and (orientation: landscape) {
-        #ol { padding: 6px 10px 6px; }
+        #ol { padding: 2px 8px 2px; }
         #ol-table.on { min-height: 0; }
-        #ol-table .board { min-height: 0; max-height: none; }
-        .table-top { margin: 0 0 6px; }
-        .hand { margin-top: 6px; min-height: 0; flex-wrap: nowrap; }
-        .hand img.pai { width: auto; height: 38px; }
-        .acts { margin-top: 6px; min-height: 34px; }
-        .acts button { padding: 6px 18px; font-size: 15px; }
-        .autohint { margin-top: 2px; min-height: 14px; font-size: 12px; }
+        #ol-table .board { min-height: 0; max-height: none; padding: 6px; gap: 5px; }
+        .table-top { margin: 0 0 2px; font-size: 12px; }
+        .pl { padding: 4px; }
+        .pl .fu { gap: 5px; margin-top: 3px; }
+        .pl .fu:not(:empty) { padding: 2px 3px; }
+        .pl .fu:not(:empty) + .he { margin-top: 8px; }
+        .fu img.pai { width: 17px; height: 24px; }
+        .he img.pai { width: 14px; height: 19px; }
+        .hand { margin-top: 2px; min-height: 0; flex-wrap: nowrap; }
+        .hand img.pai { width: auto; height: 30px; }
+        .acts { margin-top: 2px; min-height: 28px; }
+        .acts button { padding: 4px 14px; font-size: 14px; }
+        .autohint { margin-top: 2px; min-height: 12px; font-size: 11px; }
       }
 
   body

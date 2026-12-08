@@ -330,7 +330,7 @@
                     <span class="cnt">${cnt} 张</span>
                 </div>
                 <div class="fu">${(h.fulou || []).map(f =>
-                    (f.tiles || []).map(t => tile_img(t, 'fu-pai')).join('')).join('')}</div>
+                    `<span class="fu-set">${(f.tiles || []).map(t => tile_img(t, 'fu-pai')).join('')}</span>`).join('')}</div>
                 <div class="he">${he.map((t, i) =>
                     tile_cell(t, t === last ? 'last' : '', auto_at(v, seat, i))).join('')}</div>
             </div>`;
