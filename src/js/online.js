@@ -25,6 +25,9 @@
         result: null,
         shown_code: false,
         timer: null,
+        live: new Map(),        // askId -> {seat, timeout, at}，别人正在思考
+        hist: null,             // 战绩页数据
+        rp: null,               // 回放：{data, i, playing}
     };
 
     let sock = null;
@@ -109,10 +112,20 @@
             el('ol-acts').innerHTML = '';
         });
 
-        sock.on('room', v => { S.room = v; render(); });
+        sock.on('room', v => {
+            S.room = v;
+            if (v.status !== 'playing') { S.live.clear(); clear_hint(); }
+            render();
+        });
         sock.on('view', v => { S.view = v; if (S.room && S.room.status === 'playing') render_table(); });
         sock.on('ask', v => { S.ask = v; render_actions(); });
-        sock.on('settle', v => { S.result = v; render_settle(); });
+        sock.on('settle', v => { S.result = v; S.live.clear(); clear_hint(); render_settle(); });
+        sock.on('progress', p => {
+            if (!p || p.seat == null) return;
+            if (p.kind == null) S.live.delete(p.askId);
+            else S.live.set(p.askId, { seat: p.seat, timeout: p.timeout, at: Date.now() });
+            render_rings();
+        });
         sock.on('host', v => toast(`房主已转给 ${v.nick}`));
         sock.on('error', v => toast(v.message || '操作失败'));
         sock.on('bye', v => {
@@ -281,44 +294,45 @@
 
     /* ---------- 对局 ---------- */
 
-    function render_table() {
-        const v = S.view;
-        const board = el('ol-board');
-        if (!v || S.seat == null) {
-            if (S.spectator) board.innerHTML = '<div class="center"><div class="big">观战中</div><div>手牌不可见</div></div>';
-            return;
-        }
+    function nick_of(seat) {
+        const s = S.room && S.room.seats && S.room.seats[seat];
+        return (s && s.nick) || `座位 ${seat + 1}`;
+    }
 
-        const me = S.seat;
-        const rel = [null, null, null, null];
-        rel[0] = me;
-        rel[2] = (me + 2) % 4;
+    function auto_at(v, seat, index) {
+        return (v.autos || []).some(a => a.seat === seat && a.index === index);
+    }
 
-        /* 出牌逆时针：下家在左，上家在右 */
-        rel[1] = (me + 1) % 4;
-        rel[3] = (me + 3) % 4;
+    /** 超时自动打出的那张牌带一个「自」角标，别让人以为是自己打的 */
+    function tile_cell(p, cls, auto) {
+        if (!auto) return tile_img(p, cls);
+        return `<span class="pai-wrap">${tile_img(p, cls)}<i class="auto">自</i></span>`;
+    }
 
+    /** 牌桌与回放共用：四家围坐 + 中央牌墙。me 是视角座位 */
+    function board_html(v, me, opt) {
+        opt = opt || {};
+        const rel = [me, (me + 1) % 4, (me + 2) % 4, (me + 3) % 4];
         const pos = { 0: 'me', 1: 'left', 2: 'top', 3: 'right' };
 
-        const blocks = [0, 2, 1, 3].map(rel_seat => {
-            const seat = rel[rel_seat];
-            const p = pos[rel_seat];
+        const blocks = [0, 2, 1, 3].map(k => {
+            const seat = rel[k];
             const h = v.hands[seat] || {};
-            const name = `座位 ${seat + 1}`;
             const cnt = Array.isArray(h.pai) ? h.pai.length : (h.count || 0);
-            const is_turn = v.turn === seat;
-
             const he = (v.he && v.he[seat]) || [];
             const last = he.length ? he[he.length - 1] : null;
+            const act = opt.live && v.turn === seat;
 
-            return `<div class="pl ${p} ${is_turn ? 'act' : ''}">
+            return `<div class="pl ${pos[k]} ${act ? 'act' : ''}">
                 <div class="nm">
-                    <span>${name}</span>
+                    <span>${esc(nick_of(seat))}</span>
+                    <span class="ring" data-ring="${seat}"></span>
                     <span class="cnt">${cnt} 张</span>
                 </div>
                 <div class="fu">${(h.fulou || []).map(f =>
-                    (f.tiles || []).map(p2 => tile_img(p2, 'fu-pai')).join('')).join('')}</div>
-                <div class="he">${he.map(p2 => tile_img(p2, p2 === last ? 'last' : '')).join('')}</div>
+                    (f.tiles || []).map(t => tile_img(t, 'fu-pai')).join('')).join('')}</div>
+                <div class="he">${he.map((t, i) =>
+                    tile_cell(t, t === last ? 'last' : '', auto_at(v, seat, i))).join('')}</div>
             </div>`;
         }).join('');
 
@@ -328,34 +342,81 @@
             <div>${v.jushu != null ? (['东', '南', '西', '北'][v.jushu % 4] + '风局') : ''}</div>
             <div>${joker}</div>
         </div>`;
+        return blocks + center;
+    }
 
-        board.innerHTML = blocks + center;
+    function hand_html(v, seat) {
+        const h = v.hands && v.hands[seat];
+        if (!h || !Array.isArray(h.pai)) return '';
+        const pai = h.pai.slice().sort((a, b) => sort_key(a) - sort_key(b));
+        const drawn = pai.length % 3 === 2 ? pai[pai.length - 1] : null;
+        const rest = drawn ? pai.slice(0, -1) : pai;
+        const joker = v.joker;
+        return rest.map(p => tile_img(p, (p === S.selected ? 'sel' : '') + (p === joker ? ' joker' : ''))).join('')
+            + (drawn ? tile_img(drawn, 'drawn' + (drawn === S.selected ? ' sel' : '') + (drawn === joker ? ' joker' : '')) : '');
+    }
+
+    function render_table() {
+        const v = S.view;
+        const board = el('ol-board');
+        if (!v || S.seat == null) {
+            if (S.spectator) board.innerHTML = '<div class="center"><div class="big">观战中</div><div>手牌不可见</div></div>';
+            return;
+        }
+
+        board.innerHTML = board_html(v, S.seat, { live: true });
 
         el('ol-round').textContent = S.room ? `第 ${S.room.round_no + 1} / ${S.room.rounds} 局` : '';
         el('ol-wall').textContent = `牌墙 ${v.paishu} 张`;
         el('ol-turn').textContent = v.turn != null
-            ? (v.turn === me ? '轮到你' : `轮到 座位 ${v.turn + 1}`) : '';
+            ? (v.turn === S.seat ? '轮到你' : `轮到 ${nick_of(v.turn)}`) : '';
 
+        render_rings();
         render_hand();
     }
 
     function render_hand() {
-        const v = S.view;
-        const box = el('ol-hand');
-        if (!v || S.seat == null) { box.innerHTML = ''; return; }
+        el('ol-hand').innerHTML = (S.view && S.seat != null) ? hand_html(S.view, S.seat) : '';
+    }
 
-        const h = v.hands[S.seat];
-        if (!h || !Array.isArray(h.pai)) { box.innerHTML = ''; return; }
+    /* ---------- 进度环（别人在思考） ---------- */
 
-        const pai = h.pai.slice().sort((a, b) => sort_key(a) - sort_key(b));
-        const drawn = pai.length % 3 === 2 ? pai[pai.length - 1] : null;
-        const rest = drawn ? pai.slice(0, -1) : pai;
+    function live_of(seat, now) {
+        let best = null;
+        for (const [id, a] of S.live) {
+            if (a.seat !== seat) continue;
+            /* 过期条目顺手清掉，避免断线时环一直亮着 */
+            if (a.timeout && now - a.at > a.timeout + 1500) { S.live.delete(id); continue; }
+            if (!best || a.at > best.at) best = a;
+        }
+        return best;
+    }
 
-        const joker = v.joker;
-        const html = rest.map(p => tile_img(p, (p === S.selected ? 'sel' : '') + (p === joker ? ' joker' : ''))).join('')
-            + (drawn ? tile_img(drawn, 'drawn' + (drawn === S.selected ? ' sel' : '') + (drawn === joker ? ' joker' : '')) : '');
+    function render_rings() {
+        const now = Date.now();
+        for (const span of document.querySelectorAll('[data-ring]')) {
+            const seat = Number(span.dataset.ring);
+            const live = live_of(seat, now);
+            /* 自己的倒计时在操作区显示精确秒数，这里不画环 */
+            const show = !!live && seat !== S.seat;
+            span.classList.toggle('on', show);
+            if (!show) continue;
 
-        box.innerHTML = html;
+            span.classList.toggle('wait', !live.timeout);
+            if (live.timeout) {
+                const pct = Math.max(0, 100 * (1 - (now - live.at) / live.timeout));
+                span.style.setProperty('--p', pct.toFixed(1));
+                span.classList.toggle('low', pct < 25);
+            } else {
+                span.style.setProperty('--p', 100);
+                span.classList.remove('low');
+            }
+        }
+    }
+
+    function clear_hint() {
+        const box = el('ol-autohint');
+        if (box) box.textContent = '';
     }
 
     /* ---------- 决策 ---------- */
@@ -365,6 +426,7 @@
         S.ask = null;
         S.selected = null;
         clearInterval(S.timer);
+        clear_hint();
         el('ol-acts').innerHTML = '';
         el('ol-hand').innerHTML = '';
         render_table();
@@ -421,16 +483,33 @@
         clearInterval(S.timer);
         if (!a.timeout) {
             t.textContent = '不限时';
+            el('ol-autohint').textContent = '不限时 · 别人可以发起跳过';
             return;
         }
+
         const t0 = Date.now();
         const tick = () => {
             const left = Math.max(0, a.timeout - (Date.now() - t0));
             t.textContent = Math.ceil(left / 1000) + ' 秒';
+            t.classList.toggle('low', left <= 5000);
+            show_hint(a, left);
             if (left <= 0) clearInterval(S.timer);
         };
         tick();
         S.timer = setInterval(tick, 200);
+    }
+
+    /* 剩 3 秒必须预告：牌不能无声无息被替打 */
+    function show_hint(a, left) {
+        const box = el('ol-autohint');
+        if (!box) return;
+        if (left <= 3000) {
+            box.textContent = a.kind === 'dapai' ? '3 秒后自动打出' : '3 秒后自动「过」';
+        } else if (a.first_turn && left > a.timeout - (a.bonus || 0)) {
+            box.textContent = `首巡加时 +${Math.round((a.bonus || 0) / 1000)} 秒`;
+        } else {
+            box.textContent = '';
+        }
     }
 
     /* ---------- 结算 ---------- */
@@ -461,6 +540,114 @@
         el('ol-next').disabled = !!r.done;
         el('ol-back').style.display = is_host ? '' : 'none';
         el('ol-back').textContent = r.done ? '开新的一桌' : '回房间';
+    }
+
+    /* ---------- 战绩 ---------- */
+
+    function fmt_time(ts) {
+        if (!ts) return '';
+        const d = new Date(ts);
+        const p = n => String(n).padStart(2, '0');
+        return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    async function open_history() {
+        const r = await send('history', {});
+        if (!r.ok) return toast(r.message || '取不到战绩');
+        S.hist = r;
+        show('history');
+        render_history();
+    }
+
+    function render_history() {
+        const h = S.hist || { stats: [], records: [] };
+
+        el('ol-hist-stats').innerHTML = h.stats.length
+            ? `<div class="rank head"><span>玩家</span><span>局数</span><span>胜</span><span>总分</span></div>`
+              + h.stats.map(s => `<div class="rank${s.uid === S.uid ? ' me' : ''}">
+                    <span>${esc(s.nick || '—')}</span>
+                    <span>${s.games}</span>
+                    <span>${s.wins}</span>
+                    <span class="${s.total > 0 ? 'plus' : (s.total < 0 ? 'minus' : '')}">${s.total > 0 ? '+' : ''}${s.total}</span>
+                </div>`).join('')
+            : '<div class="hint">还没有打完的对局</div>';
+
+        el('ol-hist-list').innerHTML = h.records.length
+            ? `<div class="rank head"><span>我的牌谱</span><span>本局</span></div>`
+              + h.records.map(r => `<div class="rank rec" data-id="${r.id}">
+                    <span>${r.completed ? '已完成' : '中断'} · ${fmt_time(r.ended_at)}</span>
+                    <span class="${r.delta > 0 ? 'plus' : (r.delta < 0 ? 'minus' : '')}">${r.delta > 0 ? '+' : ''}${r.delta}</span>
+                </div>`).join('')
+            : '<div class="hint">还没有可回放的牌谱</div>';
+    }
+
+    /* ---------- 回放 ---------- */
+
+    async function open_record(id) {
+        toast('正在还原牌谱…');
+        const r = await send('record', { id });
+        if (!r.ok) return toast(r.message || '牌谱打不开');
+
+        S.selected = null;
+        S.rp = { data: r, i: 0, playing: false, timer: null };
+        show('replay');
+        render_replay();
+    }
+
+    function render_replay() {
+        const rp = S.rp;
+        if (!rp) return;
+        const r = rp.data;
+        const f = r.frames[rp.i];
+        if (!f) return;
+
+        el('ol-rp-title').textContent = `${r.rule_name} · ${fmt_time(r.ended_at)}`;
+        el('ol-rp-step').textContent = `第 ${rp.i + 1} / ${r.frames.length} 步`;
+        el('ol-rp-wall').textContent = `牌墙 ${f.paishu} 张`;
+
+        const s = r.summary || {};
+        el('ol-rp-info').textContent = s.type === 'hule' ? `和牌：${nick_of(s.winner)}` : '流局';
+
+        el('ol-rp-board').innerHTML = board_html(f, r.seat, { live: false });
+        el('ol-rp-hand').innerHTML = hand_html(f, r.seat);
+
+        el('ol-rp-prev').disabled = rp.i === 0;
+        el('ol-rp-next').disabled = rp.i >= r.frames.length - 1;
+        el('ol-rp-play').textContent = rp.playing ? '暂停' : '播放';
+    }
+
+    function rp_step(d) {
+        const rp = S.rp;
+        if (!rp) return;
+        rp.i = Math.max(0, Math.min(rp.data.frames.length - 1, rp.i + d));
+        render_replay();
+    }
+
+    function rp_toggle() {
+        const rp = S.rp;
+        if (!rp) return;
+        rp.playing = !rp.playing;
+        clearInterval(rp.timer);
+        if (rp.playing) {
+            rp.timer = setInterval(() => {
+                if (!S.rp) return;
+                if (S.rp.i >= S.rp.data.frames.length - 1) {
+                    S.rp.playing = false;
+                    clearInterval(rp.timer);
+                    render_replay();
+                    return;
+                }
+                S.rp.i++;
+                render_replay();
+            }, 350);
+        }
+        render_replay();
+    }
+
+    function rp_close() {
+        if (S.rp && S.rp.timer) clearInterval(S.rp.timer);
+        S.rp = null;
+        render();
     }
 
     /* ---------- 事件绑定 ---------- */
@@ -510,6 +697,24 @@
         el('ol-start').addEventListener('click', start);
         el('ol-next').addEventListener('click', next_round);
         el('ol-back').addEventListener('click', back_to_room);
+
+        /* 战绩与回放 */
+        el('ol-history-btn').addEventListener('click', open_history);
+        el('ol-history-btn2').addEventListener('click', open_history);
+        el('ol-hist-back').addEventListener('click', () => render());
+        el('ol-hist-list').addEventListener('click', e => {
+            const row = e.target.closest('.rec');
+            if (row) open_record(Number(row.dataset.id));
+        });
+        el('ol-rp-prev').addEventListener('click', () => rp_step(-1));
+        el('ol-rp-next').addEventListener('click', () => rp_step(1));
+        el('ol-rp-play').addEventListener('click', rp_toggle);
+        el('ol-rp-close').addEventListener('click', rp_close);
+
+        /* 进度环要自己走，不能只靠 view 刷新（别人思考时状态是不变的） */
+        setInterval(() => {
+            if (S.room && S.room.status === 'playing') render_rings();
+        }, 200);
 
         /* 手牌点击：选中 → 再点同张打出 */
         el('ol-hand').addEventListener('click', e => {

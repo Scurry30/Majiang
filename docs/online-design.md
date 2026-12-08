@@ -118,6 +118,8 @@ module.exports = {
 | `auto` | `{on}` | 主动托管 / 取消托管。任意一次真实操作也会自动取消 |
 | `vote_skip` | `{askId}` | 「不限时」档的脱困：申请跳过某座位，需除该座位外全部真人同意 |
 | `next` | `{}` | 结算后由房主发起下一局；其他人被动跟随，不需要各自点准备 |
+| `history` | `{}` | 取房间内战绩（4 人局数/胜/总分）与自己的最近牌谱列表 |
+| `record` | `{id}` | 取一局牌谱的回放帧。**只有当局参与者可取**，且逐帧裁剪到本人视角 |
 
 ### 4.2 服务端 → 客户端
 
@@ -127,6 +129,7 @@ module.exports = {
 | `view` | 裁剪后的 `state` | 每次引擎状态变更推一次，**每座位一份、内容不同**；观战者收 `seat=-1` 版本 |
 | `ask` | `{askId, kind, tiles, options, timeout, deadline}` | 请求决策。`deadline` 是服务端时间戳，仅供展示；`timeout` 是毫秒数，**客户端计时以「收到时刻 + timeout」为准** |
 | `settle` | `{result, totals}` | 单局结算 + 累计分 |
+| `progress` | `{askId, seat, kind, timeout, at}` | 有人在思考。`kind: null` 表示这一问已结束；`timeout: 0` 表示不限时。用于给**其他座位**画进度环 |
 | `error` | `{code, message}` | 非法操作、房间满、已开局等 |
 | `bye` | `{reason}` | 房间解散 / 被房主请出 |
 
@@ -218,6 +221,7 @@ function net_policy(host, seat) {
 | 自摸和 | 15 秒 | 5–60 秒 | 可以 | 视为不和 | 与出牌同理 |
 | 自杠决策 | 8 秒 | 6–30 秒 | 可以 | 视为不杠 | 低频操作，给够时间 |
 | 鸣牌窗口 | 5 秒 | 4–20 秒 | **不可以** | 视为「过」 | 三家同时在等一个人，共享窗口没有不限时的余地 |
+| 首巡加时 | +5 秒 | 固定 | — | — | 开局要理牌，每家的**第一张出牌**额外加 5 秒；只加在出牌上，鸣牌不加 |
 | 断线保留座位 | 60 秒 | 固定 | 不可以 | AI 托管 | 允许一次网络抖动；这是全桌的保护阀 |
 | 连续 2 次出牌超时 | — | 固定 | 不可以 | 进入托管 | 防止挂机拖死全桌 |
 
@@ -471,6 +475,7 @@ D 段最关键的一条是**「不含 states 的牌谱可完整回放」**：实
 
 ```
 node --disable-warning=ExperimentalWarning dev/room-check.js     # 房间状态机
+node --disable-warning=ExperimentalWarning dev/history-check.js  # 战绩与回放
 node --disable-warning=ExperimentalWarning dev/server-check.js   # 真 socket 连接
 node --disable-warning=ExperimentalWarning dev/claim-check.js    # 恢复码认领的两道防护
 node --disable-warning=ExperimentalWarning dev/client-check.js   # jsdom 真点真渲染
@@ -481,7 +486,8 @@ node --disable-warning=ExperimentalWarning dev/client-check.js   # jsdom 真点�
 | `room-check` | 入座 / 观战 / 禁用原因 / 四局循环 / 庄家取自引擎 / 中途离开转托管 / 落库回放 | 33 项全过 |
 | `server-check` | 建房 / 链接加入 / 房号不存在 / 打完一局 / 视图隔离 1504 个快照 / 多标签互踢 / 落库 | 24 项全过 |
 | `claim-check` | 房间内认领被拒 / 连错 5 次锁定 / 正确码在锁定期同样被拒 / 重连不能绕过（按 IP 计数） | 4 项全过 |
-| `client-check` | jsdom 四窗口：建房 → 准备 → 开局 → 程序化点牌打完（157 次点击 / 2.4 秒）→ 结算带 ± → 再来一局 | 15 项全过 |
+| `history-check` | 首巡加时 20 秒 → 后续回 15 秒 / 进度广播有起有落 / 战绩聚合 / 回放逐帧零泄露 / 换人看仍是自己视角 / 非参与者被拒 | 22 项全过 |
+| `client-check` | jsdom 四窗口：建房 → 准备 → 开局 → 程序化点牌打完 → 结算带 ± → **战绩页 → 回放逐帧 → 再来一局 → 进度环 / 3 秒预告 / 倒计时变红 / 自动角标** | 27 项全过 |
 
 `client-check` 里有一条断言值得单说：**同一局中，没有任何连接收到过他人的手牌**（1504 个座位快照逐个检查）。这一条同时证明了裁剪、观战、多标签三条路径没有缺口。
 
@@ -555,6 +561,8 @@ record_players(record_id, seat, uid, delta, PRIMARY KEY(record_id, seat))
 
 1. **不落 `states`。** `states` 是每步四家完整手牌的快照，一局一百多份。存下来等于给所有人留了一份「谁手里有什么」的永久档案。只存 `seed + decisions`，引擎确定性保证能重放。
 2. **历史牌谱只给自己视角。** 查询他人牌谱必须走 `sanitize(states[i], 我的座位)`，或直接拒绝。规则与联机裁剪同源——否则「能查历史」就是「能查手牌」的后门。
+
+**回放怎么来的**：库里只有 `seed + decisions`，所以回放是**服务端现场重跑**——`replay_game()` 用牌谱把整局再走一遍，边跑边存快照，然后逐帧裁剪到请求者的座位下发。这也顺带用上了引擎自带的一致性校验：重放结果与牌谱 `summary` 不符会直接抛错，等于每次回放都在验牌谱没被篡改。帧数封顶 300，超长局截断并标记 `truncated`。
 
 **战绩只在房间内**（已定）：按 `(room_code, uid)` 聚合局数、胜率、总分、最高单局，不跨房间排行。跨房间排行在局数少时没有意义，还会诱发为冲榜拖时间。
 

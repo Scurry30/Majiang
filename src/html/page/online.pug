@@ -103,6 +103,42 @@ html(lang="zh-CN")
       .pl .cnt { color: #a8cbb9; }
       .pl .he { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; min-height: 26px; }
       .pl .fu { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+
+      /* 别人在思考：头像旁的进度环（自己看精确秒数，不看环） */
+      .ring {
+        width: 16px; height: 16px; border-radius: 50%; flex: 0 0 auto;
+        display: none; position: relative; margin-left: auto;
+        background: conic-gradient(#6fd3a4 calc(var(--p, 0) * 1%), rgba(255,255,255,.14) 0);
+      }
+      .ring::after {
+        content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #1b533a;
+      }
+      .ring.on { display: inline-block; }
+      .ring.low { background: conic-gradient(#ff7a6b calc(var(--p, 0) * 1%), rgba(255,255,255,.14) 0); }
+      /* 不限时：不画进度，只留一个呼吸点 */
+      .ring.wait::after { inset: 5px; }
+
+      /* 超时自动打出的牌：牌河上带「自」角标 */
+      .he .pai-wrap { position: relative; display: inline-block; }
+      .he .pai-wrap .auto {
+        position: absolute; right: -1px; bottom: -1px; font-style: normal;
+        font-size: 9px; line-height: 1.2; padding: 0 2px; border-radius: 2px;
+        background: #e0b06a; color: #241a06;
+      }
+      .timer.low { color: #ff7a6b; font-weight: 600; }
+      .autohint {
+        text-align: center; font-size: 13px; color: #e0b06a;
+        min-height: 18px; margin-top: 6px;
+      }
+
+      /* ---------- 战绩 / 回放 ---------- */
+      .rank.head { color: #9fc3b1; font-size: 12px; border-bottom: 1px solid rgba(255,255,255,.14); }
+      .rank.me { background: rgba(111,211,164,.08); }
+      .rank.rec { cursor: pointer; }
+      .rank.rec:hover { background: rgba(255,255,255,.05); }
+      .rank > span:first-child { flex: 1; }
+      .rank > span:not(:first-child) { min-width: 56px; text-align: right; }
+      #ol-rp-board { min-height: 260px; }
       .center {
         grid-column: 2; grid-row: 2; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: #cfe6da;
@@ -186,6 +222,8 @@ html(lang="zh-CN")
           button#ol-ready 准备
           button#ol-start 开始
         p#ol-why
+        .row
+          button#ol-history-btn.ghost 战绩与牌谱
 
       //- 对局
       section#ol-table
@@ -195,6 +233,7 @@ html(lang="zh-CN")
           span#ol-turn —
         #ol-board.board
         #ol-hand.hand
+        .autohint#ol-autohint
         #ol-acts.acts
 
       //- 结算
@@ -204,6 +243,32 @@ html(lang="zh-CN")
         .row
           button#ol-next 再来一局
           button#ol-back.ghost 回房间
+        .row
+          button#ol-history-btn2.ghost 战绩与牌谱
+
+      //- 战绩
+      section#ol-history
+        h1 战绩
+        #ol-hist-stats.card
+        #ol-hist-list.card
+        .row
+          button#ol-hist-back.ghost 返回
+
+      //- 回放
+      section#ol-replay
+        h1#ol-rp-title 牌谱回放
+        .table-top
+          span#ol-rp-step —
+          span#ol-rp-wall —
+          span#ol-rp-info —
+        #ol-rp-board.board
+        #ol-rp-hand.hand
+        .row
+          button#ol-rp-prev.ghost 上一步
+          button#ol-rp-play 播放
+          button#ol-rp-next 下一步
+        .row
+          button#ol-rp-close.ghost 关闭
 
     .toast#ol-toast
 
