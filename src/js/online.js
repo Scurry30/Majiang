@@ -183,7 +183,7 @@
     }
 
     async function join_by_code() {
-        const code = el('ol-code').value.replace(/\D/g, '').slice(0, 4);
+        const code = el('ol-join-code').value.replace(/\D/g, '').slice(0, 4);
         if (code.length !== 4) return toast('请输入 4 位房号');
         await join({ room: code });
     }
@@ -367,7 +367,6 @@
         board.innerHTML = board_html(v, S.seat, { live: true });
 
         el('ol-round').textContent = S.room ? `第 ${S.room.round_no + 1} / ${S.room.rounds} 局` : '';
-        el('ol-wall').textContent = `牌墙 ${v.paishu} 张`;
         el('ol-turn').textContent = v.turn != null
             ? (v.turn === S.seat ? '轮到你' : `轮到 ${nick_of(v.turn)}`) : '';
 
@@ -376,7 +375,12 @@
     }
 
     function render_hand() {
-        el('ol-hand').innerHTML = (S.view && S.seat != null) ? hand_html(S.view, S.seat) : '';
+        const h = el('ol-hand');
+        h.innerHTML = (S.view && S.seat != null) ? hand_html(S.view, S.seat) : '';
+        /* 手机上按屏宽均分：<=7 张一行，多了就两行对半，别出现「9 张 + 5 张」那种歪行 */
+        const n = h.children.length;
+        const cols = n <= 7 ? Math.max(n, 1) : Math.ceil(n / 2);
+        h.style.setProperty('--cols', cols);
     }
 
     /* ---------- 进度环（别人在思考） ---------- */
@@ -528,8 +532,10 @@
 
         el('ol-rank').innerHTML = order.map((o, k) => {
             const tot = r.totals[o.i];
+            const s = S.room && S.room.seats && S.room.seats[o.i];
+            const nm = (s && s.nick) || `座位 ${o.i + 1}`;
             return `<div class="rank">
-                <span>${k + 1}. 座位 ${o.i + 1}</span>
+                <span>${k + 1}. ${esc(nm)}</span>
                 <span class="${o.d > 0 ? 'plus' : (o.d < 0 ? 'minus' : '')}">${o.d > 0 ? '+' : ''}${o.d}</span>
                 <span>总分 ${tot > 0 ? '+' : ''}${tot}</span>
             </div>`;
@@ -603,7 +609,6 @@
 
         el('ol-rp-title').textContent = `${r.rule_name} · ${fmt_time(r.ended_at)}`;
         el('ol-rp-step').textContent = `第 ${rp.i + 1} / ${r.frames.length} 步`;
-        el('ol-rp-wall').textContent = `牌墙 ${f.paishu} 张`;
 
         const s = r.summary || {};
         el('ol-rp-info').textContent = s.type === 'hule' ? `和牌：${nick_of(s.winner)}` : '流局';
@@ -658,13 +663,19 @@
         const forced = new URLSearchParams(location.search).get('uid');
         if (forced) { S.uid = forced; S.forced_uid = true; }
 
-        el('ol-nick').value = S.nick;
+        /* 别覆盖用户已经敲进去的名字（清缓存后首屏抢输入时会撞上） */
+        if (!el('ol-nick').value) el('ol-nick').value = S.nick;
+        /* 边敲边存：刷新、切横竖屏、被系统回收后再回来，名字还在 */
+        el('ol-nick').addEventListener('input', e => {
+            S.nick = e.target.value.trim();
+            localStorage.setItem(LS_NICK, S.nick);
+        });
 
         el('ol-create').addEventListener('click', create);
         el('ol-join').addEventListener('click', join_by_code);
         el('ol-claim').addEventListener('click', claim);
 
-        el('ol-code').addEventListener('input', e => {
+        el('ol-join-code').addEventListener('input', e => {
             e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
             if (e.target.value.length === 4) join_by_code();
         });

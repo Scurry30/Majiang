@@ -85,6 +85,9 @@ html(lang="zh-CN")
       #ol-why { color: #e0b06a; font-size: 13px; margin: 8px 0 0; min-height: 18px; }
 
       /* ---------- 牌桌 ---------- */
+      /* 牌桌撑满一屏：不然手机上下半屏一片空白，看着像没做完 */
+      #ol-table.on { display: flex; flex-direction: column; min-height: calc(100vh - 36px); }
+      #ol-table .board { flex: 1 1 auto; }
       .table-top { display: flex; gap: 14px; font-size: 13px; color: #a8cbb9; margin: 4px 0 10px; }
       .board {
         display: grid; grid-template-columns: 1fr minmax(120px, 1.2fr) 1fr;
@@ -99,8 +102,10 @@ html(lang="zh-CN")
       .pl.right { grid-column: 3; grid-row: 2; }
       .pl.me { grid-column: 2; grid-row: 3; background: rgba(0,0,0,.24); }
       .pl.act { box-shadow: 0 0 0 2px #6fd3a4 inset; }
-      .pl .nm { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
-      .pl .cnt { color: #a8cbb9; }
+      .pl .nm { display: flex; justify-content: space-between; gap: 6px; align-items: center; min-width: 0; }
+      /* 左右两家只有 78px 宽，长昵称会竖着折行，一律省略号 */
+      .pl .nm > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .pl .cnt { color: #a8cbb9; white-space: nowrap; flex: 0 0 auto; }
       .pl .he { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; min-height: 26px; }
       .pl .fu { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
@@ -136,8 +141,10 @@ html(lang="zh-CN")
       .rank.me { background: rgba(111,211,164,.08); }
       .rank.rec { cursor: pointer; }
       .rank.rec:hover { background: rgba(255,255,255,.05); }
-      .rank > span:first-child { flex: 1; }
-      .rank > span:not(:first-child) { min-width: 56px; text-align: right; }
+      .rank > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* 后两列给足宽度，否则「+88」和「总分 +88」会粘成一串 */
+      .rank > span:not(:first-child) { min-width: 80px; text-align: right; white-space: nowrap; flex: 0 0 auto; }
+      #ol-rank .rank { gap: 10px; }
       #ol-rp-board { min-height: 260px; }
       .center {
         grid-column: 2; grid-row: 2; display: flex; flex-direction: column;
@@ -171,19 +178,40 @@ html(lang="zh-CN")
       .minus { color: #6fd3a4; font-weight: 600; }
 
       .toast {
-        position: fixed; left: 50%; top: 14px; transform: translateX(-50%);
+        position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
+        transform: translateX(-50%);
         background: rgba(0,0,0,.8); color: #fff; padding: 8px 16px; border-radius: 8px;
         font-size: 14px; z-index: 50; pointer-events: none; opacity: 0; transition: opacity .2s;
       }
       .toast.on { opacity: 1; }
 
       @media (max-width: 600px) {
-        #ol { padding: 8px 10px 16px; }
-        .board { grid-template-columns: 78px 1fr 78px; padding: 8px; min-height: 260px; }
+        #ol { padding: 8px 10px 12px; }
+        .board { grid-template-columns: 74px 1fr 74px; padding: 8px; min-height: 240px; }
         .pl { font-size: 11px; padding: 6px; }
-        .hand img.pai { width: 38px; height: 54px; }
+        /* 手牌按屏宽均分；末尾「刚摸的牌」多占 4px，宽度里先扣掉，否则会被挤到第三行 */
+        .hand { gap: 4px; min-height: 0; margin-top: 10px; }
+        .hand img.pai {
+          width: calc((100% - (var(--cols, 7) - 1) * 4px - 4px) / var(--cols, 7));
+          max-width: 52px;
+          height: auto; aspect-ratio: 17 / 24;
+        }
+        .hand img.pai.drawn { margin-left: 4px; }
         .he img.pai { width: 16px; height: 22px; }
         .seats { grid-template-columns: 1fr; }
+      }
+
+      /* 横屏（高度只有 390 上下）：整体压扁，别让手牌掉到屏幕外 */
+      @media (max-height: 480px) and (orientation: landscape) {
+        #ol { padding: 6px 10px 6px; }
+        #ol-table.on { min-height: 0; }
+        #ol-table .board { min-height: 0; }
+        .table-top { margin: 0 0 6px; }
+        .hand { margin-top: 6px; min-height: 0; flex-wrap: nowrap; }
+        .hand img.pai { width: auto; height: 38px; }
+        .acts { margin-top: 6px; min-height: 34px; }
+        .acts button { padding: 6px 18px; font-size: 15px; }
+        .autohint { margin-top: 2px; min-height: 14px; font-size: 12px; }
       }
 
   body
@@ -197,7 +225,7 @@ html(lang="zh-CN")
           .row
             button#ol-create 创建房间
           .row
-            input#ol-code(inputmode="numeric" maxlength="4" placeholder="4 位房号")
+            input#ol-join-code(inputmode="numeric" maxlength="4" placeholder="4 位房号")
             button#ol-join.ghost 加入
           .row
             input#ol-reclaim(maxlength="6" placeholder="恢复码（换设备时用）")
@@ -229,7 +257,6 @@ html(lang="zh-CN")
       section#ol-table
         .table-top
           span#ol-round —
-          span#ol-wall —
           span#ol-turn —
         #ol-board.board
         #ol-hand.hand
@@ -259,7 +286,6 @@ html(lang="zh-CN")
         h1#ol-rp-title 牌谱回放
         .table-top
           span#ol-rp-step —
-          span#ol-rp-wall —
           span#ol-rp-info —
         #ol-rp-board.board
         #ol-rp-hand.hand
